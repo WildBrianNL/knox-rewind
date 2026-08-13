@@ -97,6 +97,7 @@ local function diffSquare(sq, targetText, curText, ops, counts, allowContainers,
     end
 
     local have, n = {}, 0
+    local wantIndex = 0
     for i = 0, objs:size() - 1 do
         local o = objs:get(i)
         local sprite = o:getSprite()
@@ -111,6 +112,12 @@ local function diffSquare(sq, targetText, curText, ops, counts, allowContainers,
     end
 
     for _, w in ipairs(want) do
+        -- Where this object sat in the frame. transmitAddObjectToSquare passes
+        -- its index straight to AddTileObject, so an object put back at the end
+        -- of the list renders in the wrong order: the reason a restored wall
+        -- came back looking like a different shade of the same wall.
+        wantIndex = wantIndex + 1
+
         local match = nil
         for _, h in ipairs(have) do
             if not h.used and h.sprite == w.sprite then
@@ -127,6 +134,13 @@ local function diffSquare(sq, targetText, curText, ops, counts, allowContainers,
             if curOverlay ~= w.overlay then
                 ops[#ops + 1] = { kind = "reface", obj = match.obj, overlay = w.overlay }
                 counts.reface = counts.reface + 1
+            end
+            -- The object survived but its paint did not, or somebody repainted
+            -- it since. Compared as text, in the frame's own notation, so two
+            -- floats never have to be judged near enough to each other.
+            if KR.describeColor(match.obj) ~= (w.colorText or "") then
+                ops[#ops + 1] = { kind = "recolor", obj = match.obj, color = w.color }
+                counts.recolor = counts.recolor + 1
             end
             -- The crate is still standing; only what is inside it differs.
             if withItems and allowContainers and w.contents ~= nil then
@@ -147,6 +161,7 @@ local function diffSquare(sq, targetText, curText, ops, counts, allowContainers,
             else
                 ops[#ops + 1] = { kind = "add", sq = sq, sprite = w.sprite,
                                   overlay = w.overlay, health = w.health,
+                                  color = w.color, index = wantIndex - 1,
                                   contents = (withItems and allowContainers) and w.contents or nil }
                 counts.add = counts.add + 1
             end
@@ -239,20 +254,107 @@ end
 -- Applying
 -- ---------------------------------------------------------------------------
 
+-- Sprite types the engine builds a dedicated class for. A door made with
+-- IsoObject.getNew is a picture of a door: it draws, and nothing else about it
+-- works, including being removed. The engine's own loader picks the class from
+-- the sprite type, and CellLoader.DoTileObjectCreation is that code, public and
+-- callable. It appends to the square itself and returns nothing, so the object
+-- has to be fished back out afterwards.
+--
+-- Anything of type `normal` is genuinely a plain IsoObject, so the cheap path
+-- stays for the overwhelming majority of walls and floors, and keeps control of
+-- the index that the typed path gives up.
+local typedTypes = nil
+local function isTyped(spr)
+    if typedTypes == nil then
+        typedTypes = {}
+        local T = IsoObjectType
+        if T then
+            for _, n in ipairs({ "doorW", "doorN", "doorFrW", "doorFrN",
+                                 "windowFN", "windowFW",
+                                 "curtainN", "curtainS", "curtainW", "curtainE",
+                                 "lightswitch", "radio", "jukebox", "tree",
+                                 "isMoveAbleObject" }) do
+                if T[n] then typedTypes[#typedTypes + 1] = T[n] end
+            end
+        end
+    end
+    if #typedTypes == 0 then return false end
+    local ok, t = pcall(function() return spr:getType() end)
+    if not ok or t == nil then return false end
+    for _, v in ipairs(typedTypes) do
+        if t == v then return true end
+    end
+    return false
+end
+
+--- Build the object and put it on the square. Returns it, or nil.
+local function createObject(sq, spriteName, index)
+    local spr = getSprite(spriteName)
+
+    if spr and CellLoader and CellLoader.DoTileObjectCreation and isTyped(spr) then
+        local before = sq:getObjects():size()
+        local ok = pcall(function()
+            CellLoader.DoTileObjectCreation(spr, spr:getType(), sq, getCell(),
+                                            sq:getX(), sq:getY(), sq:getZ(), spriteName)
+        end)
+        if ok and sq:getObjects():size() > before then
+            local objs = sq:getObjects()
+            local obj = objs:get(objs:size() - 1)
+            -- The loader added it locally. Clients still have to be told.
+            if obj and obj.transmitCompleteItemToClients then
+                pcall(function() obj:transmitCompleteItemToClients() end)
+            end
+            return obj
+        end
+    end
+
+    -- The pattern vanilla itself uses in ISDestroyStuffAction: build the object,
+    -- then transmit the add so connected clients see it without reloading.
+    local obj = IsoObject.getNew(sq, spriteName, spriteName, false)
+    if not obj then return nil end
+    local size = sq:getObjects():size()
+    local at = index or size
+    if at > size then at = size end
+    if at < 0 then at = 0 end
+    sq:transmitAddObjectToSquare(obj, at)
+    return obj
+end
+
+--- Put recorded colour back on an object. Both halves are optional.
+local function applyColor(obj, color)
+    if not obj then return end
+    if color and color.tint then
+        obj.tintr, obj.tintg, obj.tintb = color.tint.r, color.tint.g, color.tint.b
+    else
+        obj.tintr, obj.tintg, obj.tintb = 1, 1, 1
+    end
+    if obj.setCustomColor then
+        if color and color.custom then
+            local c = color.custom
+            pcall(function() obj:setCustomColor(c.r, c.g, c.b, c.a or 1) end)
+        else
+            -- Stripping paint is a restore too: the frame says this wall was
+            -- bare, so leaving somebody's later paint job on it is wrong.
+            pcall(function() obj:setCustomColor(nil) end)
+        end
+    end
+    if obj.transmitCustomColorToClients then
+        pcall(function() obj:transmitCustomColorToClients() end)
+    end
+end
+
 local function applyOp(op)
     if op.kind == "remove" then
         local sq = op.obj:getSquare()
         if sq then sq:transmitRemoveItemFromSquare(op.obj) end
 
     elseif op.kind == "add" then
-        -- The pattern vanilla itself uses in ISDestroyStuffAction: build the
-        -- object, then transmit the add so connected clients see it without
-        -- reloading the area.
-        local obj = IsoObject.getNew(op.sq, op.sprite, op.sprite, false)
+        local obj = createObject(op.sq, op.sprite, op.index)
         if obj then
             if op.overlay then obj:setOverlaySprite(op.overlay) end
             if op.health and obj.setHealth then pcall(function() obj:setHealth(op.health) end) end
-            op.sq:transmitAddObjectToSquare(obj, op.sq:getObjects():size())
+            applyColor(obj, op.color)
             if op.contents then
                 local okc, c = pcall(function() return obj:getContainer() end)
                 if okc and c then
@@ -273,6 +375,9 @@ local function applyOp(op)
         if op.obj.transmitUpdatedSpriteToClients then
             op.obj:transmitUpdatedSpriteToClients()
         end
+
+    elseif op.kind == "recolor" then
+        applyColor(op.obj, op.color)
 
     elseif op.kind == "refill" then
         local okc, c = pcall(function() return op.obj:getContainer() end)
@@ -314,8 +419,8 @@ function Restore.start(x1, y1, x2, y2, levels, epoch, username, dryRun)
         epoch = epoch, user = username,
         blocks = blocks, blockIndex = 1, pending = {},
         ops = {}, opIndex = 1,
-        counts = { add = 0, remove = 0, reface = 0, skipped = 0, items = 0,
-                   missing = 0, missingNames = {}, squares = 0 },
+        counts = { add = 0, remove = 0, reface = 0, recolor = 0, skipped = 0,
+                   items = 0, missing = 0, missingNames = {}, squares = 0 },
         withItems = opt("RestoreContainerContents", false),
         done = 0, noHistory = 0,
         dryRun = dryRun and true or false,
@@ -391,10 +496,10 @@ local function tick()
 
     if job.opIndex > #job.ops and job.blockIndex > #job.blocks and #job.pending == 0 then
         print(string.format(
-            "[KnoxRewind] %s finished for %s: +%d -%d ~%d, %d item ops, %d skipped, %d blocks without history",
+            "[KnoxRewind] %s finished for %s: +%d -%d ~%d, %d recoloured, %d item ops, %d skipped, %d blocks without history",
             job.dryRun and "preview" or "restore",
             tostring(job.user), job.counts.add, job.counts.remove, job.counts.reface,
-            job.counts.items, job.counts.skipped, job.noHistory))
+            job.counts.recolor, job.counts.items, job.counts.skipped, job.noHistory))
         local names = {}
         for n in pairs(job.counts.missingNames) do names[#names + 1] = n end
         KR.Restore.lastPlan = {

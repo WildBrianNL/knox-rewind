@@ -4,6 +4,31 @@ Versions are what shipped to the Workshop. Anything marked *fixed* was found in
 testing on a live server, not in review, which is why the notes say what broke
 rather than only what changed.
 
+## 0.6.0
+
+- **Fixed: restored walls came back the wrong colour.** Paint lives in
+  `customColor` and `tintr/g/b` on the object, and neither was recorded, so a
+  restore put the wall back and stripped it at the same time. The frame format
+  has a fifth field for colour now, and a matched object that has been painted
+  since gets its recorded colour put back rather than only its overlay.
+- **Fixed: restored objects landed at the end of the square.**
+  `transmitAddObjectToSquare` passes its index straight to `AddTileObject`, and
+  the restore always passed the current object count. Render order changed, so
+  an untouched wall next to a restored one looked like a different shade. The
+  index from the frame is used now.
+- **Fixed: some restored objects could not be removed until a server restart.**
+  `IsoObject.getNew` returns a plain `IsoObject` whatever the sprite is, so a
+  door came back as a picture of a door. Sprites whose type has a dedicated
+  class go through `CellLoader.DoTileObjectCreation` instead, which is the same
+  code the map loader uses.
+- Preview counts paint separately from scorch, because they mean different
+  things.
+
+Frames written by older versions still parse: the format is read by position,
+so three, four and five field objects all load. The first sweep after updating
+rewrites every block once, because every square description now carries the
+extra field.
+
 ## 0.5.1
 
 - **Fixed: the preview emptied itself the moment it finished.** Real numbers

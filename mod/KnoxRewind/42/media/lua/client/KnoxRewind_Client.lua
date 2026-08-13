@@ -311,7 +311,7 @@ function Window:renderPlan(x, y, p)
     local sy = y + 48
     self:stat(x, sy, c.add, "objects put back", C.good)
     self:stat(x, sy + 26, c.remove, "removed", C.bad)
-    self:stat(x, sy + 52, c.reface, "repainted or scorched", C.amber)
+    self:stat(x, sy + 52, c.reface, "scorched or refaced", C.amber)
 
     local iy = sy + 84
     self:drawRect(x, iy - 8, self.width - x - PAD, 1, 1, C.line[1], C.line[2], C.line[3])
@@ -330,8 +330,14 @@ function Window:renderPlan(x, y, p)
     if (c.skipped or 0) > 0 then
         self:line(x, iy + 68, "Containers left alone", tostring(c.skipped))
     end
+    -- Paint is its own row rather than being folded into the scorch count. They
+    -- look the same in a total and mean different things: one is fire damage
+    -- coming off, the other is somebody's colour going back on.
+    if (c.recolor or 0) > 0 then
+        self:line(x, iy + 85, "Paint restored", tostring(c.recolor))
+    end
 
-    local wy = iy + 92
+    local wy = iy + 109
     local maxW = self.width - x - PAD
     if (p.noHistory or 0) > 0 then
         wy = self:wrap(x, wy, p.noHistory ..
@@ -369,7 +375,7 @@ function Window:renderRunning(x, y, s)
     self:drawRect(x, y + 122, w, 1, 1, C.line[1], C.line[2], C.line[3])
     self:stat(x, y + 132, c.add, "put back", C.good)
     self:stat(x, y + 158, c.remove, "removed", C.bad)
-    self:stat(x, y + 184, c.reface, "repainted", C.amber)
+    self:stat(x, y + 184, (c.reface or 0) + (c.recolor or 0), "refaced or repainted", C.amber)
 
     if (s.waiting or 0) > 0 then
         self:wrap(x, y + 216, s.waiting ..

@@ -1,0 +1,10 @@
+UI_EN = {
+    UI_KnoxRewind_Menu = "Knox Rewind",
+    UI_KnoxRewind_Select = "Select an area...",
+    UI_KnoxRewind_CancelSelect = "Cancel selection",
+    UI_KnoxRewind_Restore = "Restore this area...",
+    UI_KnoxRewind_Inspect = "Inspect this tile",
+    UI_KnoxRewind_Preview = "Preview",
+    UI_KnoxRewind_Run = "Restore",
+    UI_KnoxRewind_Cancel = "Cancel",
+}

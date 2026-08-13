@@ -1,0 +1,34 @@
+Sandbox_EN = {
+    Sandbox_KnoxRewind = "Knox Rewind",
+
+    Sandbox_KnoxRewind_Enabled = "Record world history",
+    Sandbox_KnoxRewind_Enabled_tooltip = "Turn this off and nothing is recorded. Anything already stored stays restorable.",
+
+    Sandbox_KnoxRewind_RetentionDays = "Keep history for (days)",
+    Sandbox_KnoxRewind_RetentionDays_tooltip = "How far back a restore can reach. Disk use grows with this and with how busy the server is.",
+
+    Sandbox_KnoxRewind_ScanSquaresPerTick = "Squares scanned per tick",
+    Sandbox_KnoxRewind_ScanSquaresPerTick_tooltip = "The main performance dial. Lower it on a weak host: recording simply takes longer, nothing is lost.",
+
+    Sandbox_KnoxRewind_SweepEnabled = "Background sweep",
+    Sandbox_KnoxRewind_SweepEnabled_tooltip = "Catches changes that raise no event, such as a wall scorched by fire or repainted by a player. Turning it off makes those invisible to Knox Rewind.",
+
+    Sandbox_KnoxRewind_OpsPerTick = "Restore operations per tick",
+    Sandbox_KnoxRewind_OpsPerTick_tooltip = "How fast a restore is applied. Higher finishes sooner and costs more per tick.",
+
+    Sandbox_KnoxRewind_SnapshotBeforeRestore = "Snapshot before restoring",
+    Sandbox_KnoxRewind_SnapshotBeforeRestore_tooltip = "Records the area as it is immediately before a restore, so a restore to the wrong time can itself be undone. Recommended.",
+
+    Sandbox_KnoxRewind_RestoreContainers = "Restore containers",
+    Sandbox_KnoxRewind_RestoreContainers_tooltip = "Off by default. When off, a container standing in the area is never removed, because its contents are not stored and would be lost for good.",
+
+    Sandbox_KnoxRewind_RecordItems = "Record items",
+    Sandbox_KnoxRewind_RecordItems_tooltip = "Also record what is inside containers and lying on the ground. Costs noticeably more time and disk than structure alone, and nothing can be restored that was not recorded, so this must be on before the damage happens.",
+
+    Sandbox_KnoxRewind_RestoreContainerContents = "Restore items",
+    Sandbox_KnoxRewind_RestoreContainerContents_tooltip = "Put container contents and ground items back. READ THIS: if a player emptied a crate before you restore, the contents come back and the player still has theirs. Restoring items can duplicate them, and there is no way for the mod to tell a griefer from an owner. Requires Record items.",
+
+    Sandbox_KnoxRewind_InspectMode = "Tile inspector",
+    Sandbox_KnoxRewind_InspectMode_tooltip = "Right-click a tile to see what changed and when.",
+
+}

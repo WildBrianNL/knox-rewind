@@ -1,0 +1,7 @@
+name=Knox Rewind
+poster=poster.png
+id=KnoxRewind
+description=World history and rollback for dedicated servers. Select an area, pick a moment, and it goes back to how it looked. A single repainted tile or a district that burned down, the same operation either way. No restart, no world wipe, no database. Admin only.
+url=https://zomboidnrelax.com
+modversion=0.5.1
+pzversion=42

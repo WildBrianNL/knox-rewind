@@ -1,0 +1,12 @@
+VERSION = 1,
+
+option KnoxRewind.Enabled = { type = boolean, default = true, page = KnoxRewind, translation = KnoxRewind_Enabled, }
+option KnoxRewind.RetentionDays = { type = integer, default = 7, min = 1, max = 30, page = KnoxRewind, translation = KnoxRewind_RetentionDays, }
+option KnoxRewind.ScanSquaresPerTick = { type = integer, default = 100, min = 10, max = 500, page = KnoxRewind, translation = KnoxRewind_ScanSquaresPerTick, }
+option KnoxRewind.SweepEnabled = { type = boolean, default = true, page = KnoxRewind, translation = KnoxRewind_SweepEnabled, }
+option KnoxRewind.OpsPerTick = { type = integer, default = 50, min = 5, max = 300, page = KnoxRewind, translation = KnoxRewind_OpsPerTick, }
+option KnoxRewind.SnapshotBeforeRestore = { type = boolean, default = true, page = KnoxRewind, translation = KnoxRewind_SnapshotBeforeRestore, }
+option KnoxRewind.RestoreContainers = { type = boolean, default = false, page = KnoxRewind, translation = KnoxRewind_RestoreContainers, }
+option KnoxRewind.RestoreContainerContents = { type = boolean, default = false, page = KnoxRewind, translation = KnoxRewind_RestoreContainerContents, }
+option KnoxRewind.RecordItems = { type = boolean, default = false, page = KnoxRewind, translation = KnoxRewind_RecordItems, }
+option KnoxRewind.InspectMode = { type = boolean, default = true, page = KnoxRewind, translation = KnoxRewind_InspectMode, }

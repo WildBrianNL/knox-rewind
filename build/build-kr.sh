@@ -78,13 +78,29 @@ print("  workshop.txt ok: ASCII, %d tekens (%d als CRLF)" % (len(body), crlf))
 PY
 
 mkdir -p "$UP"
-if [ -f "$UP/workshop.txt" ]; then
-    cp "$UP/workshop.txt" /tmp/kr-workshop.txt
-    echo "  bestaande workshop.txt bewaard"
-else
-    cp build/workshop.txt /tmp/kr-workshop.txt
-    echo "  workshop.txt aangemaakt (id= nog leeg)"
-fi
+# Only the id= line is worth keeping from the staged copy, because that is the
+# one thing Steam writes back and losing it publishes a second Workshop item
+# instead of updating the first. Keeping the whole file, which is what this did
+# until 0.6.0, meant build/workshop.txt never reached the uploader at all and
+# every release since 0.1.0 shipped that release's description.
+python3 - "$UP/workshop.txt" <<'PY'
+import pathlib, re, sys
+
+staged = pathlib.Path(sys.argv[1])
+fresh = pathlib.Path("build/workshop.txt").read_text(encoding="utf-8")
+
+def id_of(text):
+    m = re.search(r"^id=(\d+)\s*$", text, re.M)
+    return m.group(1) if m else None
+
+keep = id_of(staged.read_text(encoding="utf-8")) if staged.exists() else None
+if keep and id_of(fresh) != keep:
+    fresh = re.sub(r"^id=.*$", "id=" + keep, fresh, count=1, flags=re.M)
+    print("  id= overgenomen uit de uploadmap: " + keep)
+
+pathlib.Path("/tmp/kr-workshop.txt").write_text(fresh, encoding="utf-8")
+print("  workshop.txt: verse omschrijving, id=%s" % (id_of(fresh) or "leeg"))
+PY
 rm -rf "$UP"
 cp -R dist/KnoxRewind "$UP"
 cp /tmp/kr-workshop.txt "$UP/workshop.txt"

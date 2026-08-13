@@ -13,6 +13,9 @@ Sandbox_EN = {
     Sandbox_KnoxRewind_SweepEnabled = "Background sweep",
     Sandbox_KnoxRewind_SweepEnabled_tooltip = "Catches changes that raise no event, such as a wall scorched by fire or repainted by a player. Turning it off makes those invisible to Knox Rewind.",
 
+    Sandbox_KnoxRewind_SweepQuietMax = "Quiet area slowdown",
+    Sandbox_KnoxRewind_SweepQuietMax_tooltip = "How far the sweep backs off from an area where nothing keeps changing. Each scan that finds no change doubles the wait before the next one, up to this many sweep passes. Higher is cheaper and means a change that raises no event, such as fire scorching a wall, can take longer to notice in a quiet area. Set to 1 to scan everything every pass, as older versions did.",
+
     Sandbox_KnoxRewind_OpsPerTick = "Restore operations per tick",
     Sandbox_KnoxRewind_OpsPerTick_tooltip = "How fast a restore is applied. Higher finishes sooner and costs more per tick.",
 

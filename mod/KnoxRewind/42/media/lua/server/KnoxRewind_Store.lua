@@ -28,10 +28,12 @@ local Store = KR.Store
 
 local ROOT = "KnoxRewind"
 
--- Last written state per block, so we can write only what changed. Lost on
--- restart, which costs one full frame per block afterwards rather than a wrong
--- one: a frame that repeats unchanged squares is merely larger, never incorrect.
+-- Last written state per block, so we can write only what changed.
 local lastSquares = {}
+
+-- Blocks whose lastSquares has already been settled this run, either by reading
+-- the previous state back off disk or by a deliberate decision not to.
+local primed = {}
 
 local function dayStamp(epoch)
     return os.date("%Y-%m-%d", epoch)
@@ -46,9 +48,13 @@ end
 -- upvalue: the call would silently find nil.
 local noteInIndex
 
+-- Declared before writeFrame for the same reason as noteInIndex below.
+local prime
+
 --- Append a frame. `squares` maps "x,y" to a square description.
 --- Returns false when nothing had changed, so callers can skip the write.
 function Store.writeFrame(key, squares, hash)
+    prime(key)
     local prev = lastSquares[key] or {}
     local changed, n = {}, 0
     for sk, desc in pairs(squares) do
@@ -289,8 +295,40 @@ end
 --- Forget the in-memory "last written" state for a block. Called after a
 --- restore, because the world no longer matches what we last wrote and the next
 --- frame must describe the block in full.
+---
+--- Marked primed on the way out, so the next write does not helpfully read the
+--- old state back off disk and undo the point of asking.
 function Store.invalidate(key)
     lastSquares[key] = nil
+    primed[key] = true
+end
+
+--- Settle what this block last looked like, once per block per server run.
+---
+--- lastSquares only ever lived in memory, so after a restart every block looked
+--- brand new and the first sweep wrote a full frame for each one. On a server
+--- that restarts nightly that is the entire visited map rewritten every night,
+--- carrying no information that was not already stored. The previous state is on
+--- disk and stateAt replays it, so one read puts the comparison back where it
+--- was and the first scan after a restart writes only what actually changed
+--- while the server was down.
+prime = function(key)
+    if primed[key] then return end
+    primed[key] = true
+    if lastSquares[key] ~= nil then return end
+    local state = Store.stateAt(key, getTimestamp())
+    if not state then return end
+
+    -- Squares recorded as empty are dropped rather than carried over. A replayed
+    -- state spells "nothing here any more" as an empty string, while the scanner
+    -- spells it by leaving the square out entirely. Keeping both spellings would
+    -- make every primed block report each of its empty squares as newly vanished
+    -- and write a line saying so, once per block, for no new information.
+    local seeded = {}
+    for sk, desc in pairs(state) do
+        if desc ~= "" then seeded[sk] = desc end
+    end
+    lastSquares[key] = seeded
 end
 
 -- Once an hour is often enough for something measured in days, and it keeps the

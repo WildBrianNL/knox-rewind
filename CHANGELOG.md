@@ -23,6 +23,19 @@ rather than only what changed.
   code the map loader uses.
 - Preview counts paint separately from scorch, because they mean different
   things.
+- **The sweep backs off from areas where nothing happens.** Every scan that
+  finds no change doubles how many turns that block sits out, up to a ceiling
+  set by the new **Quiet area slowdown** option. An event resets it to nothing,
+  so this only ever delays noticing a change that raises no event, and only in
+  an area that has already been still for a while. Set the option to 1 for the
+  old behaviour of scanning everything every time.
+- **The first sweep after a restart no longer rewrites the whole visited map.**
+  The record of what a block last looked like only lived in memory, so after a
+  restart every block looked new. It is read back off disk once per block now,
+  and the first scan writes only what changed while the server was down.
+- **The sweep no longer slows down as players join.** One cursor was shared by
+  everybody, so each player got a fraction of the coverage a lone player got.
+  Each player has their own now.
 
 Frames written by older versions still parse: the format is read by position,
 so three, four and five field objects all load. The first sweep after updating

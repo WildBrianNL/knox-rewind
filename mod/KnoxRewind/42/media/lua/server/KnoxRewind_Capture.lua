@@ -35,7 +35,40 @@ local Cap = KR.Capture
 
 local queue, queued = {}, {}     -- pending block keys, and a set to dedupe
 local scanning = nil             -- block being scanned right now
-local sweepCursor = 0
+
+-- One cursor per player rather than one for the server. Sharing it meant each
+-- player advanced it in turn, so five players online gave each of them a fifth
+-- of the ring coverage a lone player got: the busier the server, the slower the
+-- sweep came round to anybody. Keyed by username, which is what the round-robin
+-- is actually per.
+local sweepCursors = {}
+
+-- How many scans in a row have found a block unchanged, and how many of its
+-- turns it still owes before it is looked at again.
+--
+-- The overwhelming majority of what the sweep looks at is a street nobody has
+-- touched since yesterday, rescanned on every circuit forever. Each scan that
+-- changes nothing doubles how many turns the block sits out, up to a ceiling, so
+-- a quiet block settles into a cheap heartbeat while a burning one is still
+-- looked at every time the cursor reaches it.
+--
+-- Counted in turns rather than in sweep passes on purpose. The cursor takes
+-- about forty passes to come round the ring once, so a wait measured in passes
+-- would have to exceed forty before it delayed anything at all, and every
+-- sensible ceiling is below that. In turns the ceiling means what it says: 32 is
+-- one scan per 32 circuits.
+--
+-- Events reset the wait to nothing, so this only delays finding changes that
+-- raise no event at all, and only on blocks that have already been still for a
+-- while. The ceiling is the worst case for those, and it is the sandbox option.
+--
+-- ponytail: these two tables grow with every block a player has ever walked
+-- past and are never pruned. A few hundred thousand small entries is megabytes,
+-- not gigabytes. Prune by last-seen if that ever stops being true.
+local cold, skips = {}, {}
+
+-- Assigned below, called from the scanner above it.
+local everyNth
 
 local function opt(name, default)
     local sv = SandboxVars and SandboxVars.KnoxRewind
@@ -62,6 +95,11 @@ end
 function Cap.touch(square)
     if not square then return end
     local bx, by = KR.blockOf(square:getX(), square:getY())
+    local key = KR.blockKey(bx, by, square:getZ())
+    -- Something happened here, so whatever the sweep had concluded about this
+    -- block being quiet is now wrong.
+    cold[key] = 0
+    skips[key] = 0
     enqueue(bx, by, square:getZ(), true)
 end
 
@@ -144,7 +182,18 @@ local function scanSome(budget)
             if s.seen > 0 and blockLoaded(math.floor(s.x0 / KR.BLOCK),
                                           math.floor(s.y0 / KR.BLOCK)) then
                 table.sort(s.text)
-                KR.Store.writeFrame(s.key, s.squares, KR.hash(table.concat(s.text, ";")))
+                local wrote = KR.Store.writeFrame(s.key, s.squares,
+                                                  KR.hash(table.concat(s.text, ";")))
+                -- A block that produced a frame is alive and goes back to being
+                -- looked at every turn. One that did not is a little quieter
+                -- than it was.
+                --
+                -- Both decided here rather than when the sweep queues the block,
+                -- because here is where the answer is known. Setting the wait at
+                -- queueing time meant every block was scheduled from the outcome
+                -- of the scan before last, and the whole ladder ran a lap late.
+                cold[s.key] = wrote and 0 or ((cold[s.key] or 0) + 1)
+                skips[s.key] = everyNth(s.key, opt("SweepQuietMax", 32)) - 1
             end
             scanning = nil
         end
@@ -173,6 +222,33 @@ local SWEEP_RADIUS = 4        -- in blocks, so 40 tiles either way
 -- outdoors would scan solid rock forever.
 local SWEEP_LEVELS = { 0, 1, 2 }
 
+--- One turn in every how many, given how long the block has been quiet.
+--- Doubling, capped by the sandbox option: 1 there means every turn, which is
+--- exactly the behaviour this replaced.
+everyNth = function(key, ceiling)
+    if type(ceiling) ~= "number" or ceiling < 1 then ceiling = 1 end
+    local n = cold[key] or 0
+    if n <= 0 then return 1 end
+    local wait = 1
+    for _ = 1, n do
+        wait = wait * 2
+        if wait >= ceiling then return ceiling end
+    end
+    return wait
+end
+
+--- Put a block in the queue unless it still owes turns from the last time it
+--- came back unchanged.
+local function sweepEnqueue(bx, by, z)
+    local key = KR.blockKey(bx, by, z)
+    local left = skips[key]
+    if left and left > 0 then
+        skips[key] = left - 1
+        return
+    end
+    enqueue(bx, by, z, false)
+end
+
 local function sweepPass()
     local players = getOnlinePlayers()
     if not players or players:size() == 0 then return end
@@ -182,19 +258,23 @@ local function sweepPass()
     for i = 0, players:size() - 1 do
         local p = players:get(i)
         if p then
+            local who = (p.getUsername and p:getUsername()) or tostring(i)
             local pbx, pby = KR.blockOf(p:getX(), p:getY())
             local pz = math.floor(p:getZ())
+            local cursor = sweepCursors[who] or 0
             for _ = 1, perPlayer do
-                local idx = sweepCursor % (span * span)
+                local idx = cursor % (span * span)
                 local dx = idx % span - SWEEP_RADIUS
                 local dy = math.floor(idx / span) - SWEEP_RADIUS
                 for _, dz in ipairs(SWEEP_LEVELS) do
                     -- Levels above open ground hold nothing, so the scan there
-                    -- costs a lookup per square and writes no frame.
-                    enqueue(pbx + dx, pby + dy, pz + dz, false)
+                    -- costs a lookup per square and writes no frame. Those are
+                    -- the first blocks the backoff quietens down.
+                    sweepEnqueue(pbx + dx, pby + dy, pz + dz)
                 end
-                sweepCursor = sweepCursor + 1
+                cursor = cursor + 1
             end
+            sweepCursors[who] = cursor
         end
     end
 end
@@ -238,7 +318,10 @@ Events.OnDestroyIsoThumpable.Add(onThumpableDestroyed)
 --- that was never recorded.
 function Cap.forceBlock(bx, by, z)
     if not blockLoaded(bx, by) then return false end
-    KR.Store.invalidate(KR.blockKey(bx, by, z))   -- force a full frame, not a diff
+    local key = KR.blockKey(bx, by, z)
+    KR.Store.invalidate(key)                      -- force a full frame, not a diff
+    cold[key] = 0                                 -- and ignore any quiet period
+    skips[key] = 0
     enqueue(bx, by, z, true)
     return true
 end

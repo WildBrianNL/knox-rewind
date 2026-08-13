@@ -113,5 +113,26 @@ ok(wrote == true, "na invalidate wordt er weer volledig geschreven")
 local again = Store.writeFrame(KEY, { ["1000,1001"] = "floors_01_3^overlay_scorch_1^" }, 333)
 ok(again == false, "onveranderd blok schrijft niets", tostring(again))
 
+-- Een serverherstart nabootsen: de module opnieuw laden geeft een lege
+-- lastSquares terwijl de bestanden op schijf blijven staan. Zonder priming
+-- schreef de eerste sweep na elke herstart een volledig frame voor elk blok,
+-- dus op een server die 's nachts herstart elke nacht de hele bezochte map.
+fakeClock = 1002000
+package.loaded["KnoxRewind_Store"] = nil
+local Restarted = require("KnoxRewind_Store")
+
+local unchanged = Restarted.writeFrame(KEY, { ["1000,1001"] = "floors_01_3^overlay_scorch_1^" }, 333)
+ok(unchanged == false, "na herstart schrijft een onveranderd blok nog steeds niets",
+   tostring(unchanged))
+
+local changed = Restarted.writeFrame(KEY, { ["1000,1001"] = "floors_01_3^^" }, 444)
+ok(changed == true, "na herstart wordt een echte wijziging wel geschreven", tostring(changed))
+
+-- En de geschreven regel mag alleen het veranderde veld bevatten, niet het hele
+-- blok, anders is de priming wel gelezen maar niet gebruikt.
+local sAfter = Restarted.stateAt(KEY, fakeClock)
+ok(sAfter and sAfter["1000,1001"] == "floors_01_3^^",
+   "de wijziging na herstart is terug te lezen", sAfter and sAfter["1000,1001"])
+
 print(fails == 0 and "\nRESULT: alles ok" or ("\nRESULT: " .. fails .. " gefaald"))
 os.exit(fails == 0 and 0 or 1)

@@ -15,6 +15,7 @@ echo "tests:"
 lua build/test-shared.lua >/dev/null && echo "  shared ok"
 lua build/test-store.lua  >/dev/null && echo "  store ok"
 lua build/test-items.lua  >/dev/null && echo "  items ok"
+lua build/test-capture.lua >/dev/null && echo "  capture ok"
 
 cp art/poster.png  mod/KnoxRewind/poster.png
 cp art/preview.png mod/KnoxRewind/preview.png
